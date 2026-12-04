@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { ObjectId } from 'mongodb';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getCollection, getDatabase } from '../_lib/db';
+import { getCollection, getDatabase } from './_lib/db';
 import {
   getAuthUser,
   hashPassword,
@@ -11,8 +11,8 @@ import {
   signRefreshToken,
   verifyPassword,
   verifyToken,
-} from '../_lib/auth';
-import { generateClassroomCode, isValidObjectId, serializeDoc } from '../_lib/serialize';
+} from './_lib/auth';
+import { generateClassroomCode, isValidObjectId, serializeDoc } from './_lib/serialize';
 
 const BUILTIN_TEMPLATES = [
   {
@@ -50,15 +50,8 @@ const BUILTIN_TEMPLATES = [
 ];
 
 function getSegments(req: VercelRequest): string[] {
-  const rawPath = req.query.path;
-  if (Array.isArray(rawPath)) {
-    return rawPath.filter(Boolean);
-  }
-  if (typeof rawPath === 'string' && rawPath.length > 0) {
-    return rawPath.split('/').filter(Boolean);
-  }
   const url = (req.url || '').split('?')[0];
-  return url.replace(/^\/api\/v1\/?/, '').split('/').filter(Boolean);
+  return url.replace(/^\/api\/(v1\/)?/, '').split('/').filter(Boolean);
 }
 
 function setCors(res: VercelResponse) {

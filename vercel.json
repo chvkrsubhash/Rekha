@@ -3,14 +3,14 @@
   "buildCommand": "if [ -d frontend ]; then cd frontend && npm install && npm run build && cd .. && rm -rf dist && cp -r frontend/dist dist; else npm run build; fi",
   "outputDirectory": "dist",
   "functions": {
-    "api/**/*.ts": {
+    "api/index.ts": {
       "maxDuration": 30
     }
   },
   "rewrites": [
     {
-      "source": "/api/v1/(.*)",
-      "destination": "/api/v1/[...path]"
+      "source": "/api/(.*)",
+      "destination": "/api/index"
     },
     {
       "source": "/((?!api/).*)",
