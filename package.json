@@ -1,0 +1,21 @@
+{
+  "name": "rekha-platform",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "cd frontend && npm run dev",
+    "build": "cd frontend && npm run build",
+    "typecheck:api": "tsc --noEmit -p tsconfig.api.json"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "mongodb": "^6.10.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@vercel/node": "^3.2.25",
+    "typescript": "^5.6.3"
+  }
+}

@@ -10,7 +10,20 @@ Rekha is a browser-based interactive teaching whiteboard built for school teache
 - **Backend:** Python FastAPI, Motor (MongoDB async driver), WebSockets, JWT (`python-jose`, `passlib[bcrypt]`), Pydantic v2
 - **AI (Optional):** Provider-independent endpoints supporting Google Gemini, Groq, and OpenRouter
 
-## Getting Started
+## Deploy to Vercel (Single App + MongoDB, No Separate Backend)
+
+Rekha is configured as a single Vercel application using Vite React frontend + Vercel Serverless Functions (`/api/v1/*`) + MongoDB:
+
+1. Push this repository to GitHub.
+2. Import the repository in **Vercel**.
+3. Add the following **Environment Variables** in Vercel Project Settings:
+   - `MONGODB_URI` — your MongoDB Atlas connection string
+   - `MONGODB_DB_NAME` — `rekha` (optional, defaults to `rekha`)
+   - `JWT_SECRET` — a random secret string (32+ characters)
+   - *(Optional)* `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY`
+4. Click **Deploy**. Vercel builds `frontend/dist` and serves `/api/v1/*` automatically.
+
+## Getting Started (Local Development)
 
 ### 1. Backend Setup
 
