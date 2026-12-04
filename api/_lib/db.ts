@@ -63,3 +63,4 @@ export async function getCollection<T extends Document = Document>(name: string)
   const db = await getDatabase();
   return db.collection<T>(name);
 }
+

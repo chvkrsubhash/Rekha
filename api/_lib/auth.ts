@@ -72,3 +72,4 @@ export async function getAuthUser(req: VercelRequest) {
 export function isTeacherRole(role: unknown): boolean {
   return role === 'teacher' || role === 'tutor' || role === 'admin';
 }
+

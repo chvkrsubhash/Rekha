@@ -1,2 +1,0 @@
-# Rekha Backend — Python packages
-

@@ -28,3 +28,4 @@ export function generateClassroomCode(length = 6): string {
 export function isValidObjectId(id: string): boolean {
   return ObjectId.isValid(id) && String(new ObjectId(id)) === id;
 }
+

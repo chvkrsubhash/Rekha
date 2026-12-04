@@ -2,52 +2,38 @@
 
 **A product of AkashaVyom Labs** | *Teach Better. Learn Visually.*
 
-Rekha is a browser-based interactive teaching whiteboard built for school teachers, college professors, tuition teachers, coaching institutes, and students. The core whiteboard works completely offline and without paid AI subscriptions.
+Rekha is a single-application, serverless interactive teaching whiteboard built with React, Vite, Konva.js, Vercel Serverless Functions (`/api/v1/*`), and MongoDB. The core whiteboard also works offline via IndexedDB and a Service Worker.
 
 ## Tech Stack
 
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, Konva.js (`react-konva`), `perfect-freehand`, TipTap, KaTeX, JSXGraph, PDF.js, Radix UI, Lucide Icons, Zustand, IndexedDB (`idb`)
-- **Backend:** Python FastAPI, Motor (MongoDB async driver), WebSockets, JWT (`python-jose`, `passlib[bcrypt]`), Pydantic v2
+- **Serverless API:** Vercel Serverless Functions (`api/v1/[...path].ts`) with MongoDB (`mongodb`), `bcryptjs`, and `jsonwebtoken`
 - **AI (Optional):** Provider-independent endpoints supporting Google Gemini, Groq, and OpenRouter
 
-## Deploy to Vercel (Single App + MongoDB, No Separate Backend)
-
-Rekha is configured as a single Vercel application using Vite React frontend + Vercel Serverless Functions (`/api/v1/*`) + MongoDB:
+## Deploy to Vercel (Single App + MongoDB)
 
 1. Push this repository to GitHub.
-2. Import the repository in **Vercel**.
-3. Add the following **Environment Variables** in Vercel Project Settings:
+2. Import the repository in **Vercel** (Root Directory: `.`).
+3. Configure **Environment Variables** in Vercel Project Settings:
    - `MONGODB_URI` — your MongoDB Atlas connection string
    - `MONGODB_DB_NAME` — `rekha` (optional, defaults to `rekha`)
    - `JWT_SECRET` — a random secret string (32+ characters)
    - *(Optional)* `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY`
 4. Click **Deploy**. Vercel builds `frontend/dist` and serves `/api/v1/*` automatically.
 
-## Getting Started (Local Development)
-
-### 1. Backend Setup
+## Local Development
 
 ```bash
-cd backend
+# Install root serverless dependencies & frontend dependencies
+npm install
+cd frontend && npm install && cd ..
+
+# Configure environment variables
 cp .env.example .env
-# Edit .env with your MONGODB_URL and SECRET_KEY
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
+cp frontend/.env.example frontend/.env
 
-### 2. Frontend Setup
-
-```bash
-cd frontend
-cp .env.example .env
-pnpm install
-pnpm dev
-```
-
-### 3. Docker Compose
-
-```bash
-docker compose up --build
+# Run full-stack locally with Vercel CLI (frontend + /api/v1/* serverless functions)
+npx vercel dev
 ```
 
 ## Documentation
@@ -57,4 +43,3 @@ docker compose up --build
 - [Deployment Guide](docs/DEPLOYMENT.md)
 - [Teacher User Guide](docs/TEACHER_GUIDE.md)
 - [Student User Guide](docs/STUDENT_GUIDE.md)
-
