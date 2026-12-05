@@ -108,6 +108,10 @@ export function WhiteboardCanvas({
     tool,
     drawingMode,
     color,
+    penColor,
+    highlighterColor,
+    eraserMode,
+    eraserSize,
     fillColor,
     strokeWidth,
     opacity,
@@ -123,12 +127,93 @@ export function WhiteboardCanvas({
     pushHistory,
   } = useWhiteboardStore();
 
+  const activeDrawColor =
+    tool === TeachingTool.Highlighter
+      ? highlighterColor
+      : tool === TeachingTool.Pen
+        ? penColor
+        : color;
+
   const { setLaserPointer, laserPointerActive, laserPointerPosition } = useUIStore();
 
   const currentPage = pages.find((p) => p.id === currentPageId);
   const pageObjects: CanvasObject[] = (currentPage?.objectIds || [])
     .map((id) => objects[id])
     .filter((o): o is CanvasObject => Boolean(o && o.visible !== false));
+
+  const eraseAtPoint = useCallback(
+    (pt: { x: number; y: number }) => {
+      const radius = Math.max(8, eraserSize);
+      if (eraserMode === 'partial') {
+        for (let i = pageObjects.length - 1; i >= 0; i--) {
+          const obj = pageObjects[i];
+          if (obj.locked) continue;
+          if (obj.type === 'stroke') {
+            const pts = obj.stroke.points;
+            const hitAny = pts.some(
+              (p) => Math.hypot(p.x + obj.x - pt.x, p.y + obj.y - pt.y) <= radius + (obj.stroke.size || 4) / 2
+            );
+            if (!hitAny) continue;
+
+            // Split stroke into contiguous segments outside the eraser circle
+            const segments: StrokePoint[][] = [];
+            let currentSeg: StrokePoint[] = [];
+            for (const p of pts) {
+              const dist = Math.hypot(p.x + obj.x - pt.x, p.y + obj.y - pt.y);
+              if (dist > radius + (obj.stroke.size || 4) / 2) {
+                currentSeg.push(p);
+              } else if (currentSeg.length > 0) {
+                if (currentSeg.length >= 2) segments.push(currentSeg);
+                currentSeg = [];
+              }
+            }
+            if (currentSeg.length >= 2) segments.push(currentSeg);
+
+            deleteObject(obj.id);
+            segments.forEach((seg) => {
+              const now = new Date().toISOString();
+              const newStroke: StrokeCanvasObject = {
+                ...obj,
+                id: uuidv4(),
+                createdAt: now,
+                updatedAt: now,
+                stroke: { ...obj.stroke, points: seg },
+                svgPath: strokeToSvgPath(seg, obj.stroke),
+              };
+              addObject(newStroke);
+            });
+            return;
+          } else if (hitTest(pt, obj, radius)) {
+            deleteObject(obj.id);
+            pushHistory({
+              timestamp: Date.now(),
+              action: 'delete',
+              objectIds: [obj.id],
+              snapshot: [obj],
+            });
+            return;
+          }
+        }
+        return;
+      }
+
+      // Whole-stroke / object eraser
+      for (let i = pageObjects.length - 1; i >= 0; i--) {
+        const obj = pageObjects[i];
+        if (!obj.locked && hitTest(pt, obj, radius)) {
+          deleteObject(obj.id);
+          pushHistory({
+            timestamp: Date.now(),
+            action: 'delete',
+            objectIds: [obj.id],
+            snapshot: [obj],
+          });
+          break;
+        }
+      }
+    },
+    [eraserMode, eraserSize, pageObjects, deleteObject, addObject, pushHistory]
+  );
 
   // Resize observer
   useEffect(() => {
@@ -208,20 +293,7 @@ export function WhiteboardCanvas({
 
     if (tool === TeachingTool.Eraser) {
       setIsDrawing(true);
-      // Erase any object under cursor
-      for (let i = pageObjects.length - 1; i >= 0; i--) {
-        const obj = pageObjects[i];
-        if (!obj.locked && hitTest(pt, obj, Math.max(8, strokeWidth))) {
-          deleteObject(obj.id);
-          pushHistory({
-            timestamp: Date.now(),
-            action: 'delete',
-            objectIds: [obj.id],
-            snapshot: [obj],
-          });
-          break;
-        }
-      }
+      eraseAtPoint(pt);
       return;
     }
 
@@ -311,13 +383,7 @@ export function WhiteboardCanvas({
         },
       ]);
     } else if (tool === TeachingTool.Eraser) {
-      for (let i = pageObjects.length - 1; i >= 0; i--) {
-        const obj = pageObjects[i];
-        if (!obj.locked && hitTest(pt, obj, Math.max(8, strokeWidth))) {
-          deleteObject(obj.id);
-          break;
-        }
-      }
+      eraseAtPoint(pt);
     } else if (tool === TeachingTool.Shape && shapeDraft) {
       setShapeDraft((prev) => (prev ? { ...prev, endX: pt.x, endY: pt.y } : null));
     }
@@ -363,7 +429,7 @@ export function WhiteboardCanvas({
           streamline: 0.5,
           simulatePressure: true,
           last: true,
-          color,
+          color: activeDrawColor,
           opacity: strokeOpacity,
           isHighlighter,
         },
@@ -523,6 +589,51 @@ export function WhiteboardCanvas({
       ref={containerRef}
       className={`whiteboard-canvas-container ${getBackgroundClass()}`}
       style={background.color && background.type === 'custom' ? { backgroundColor: background.color } : undefined}
+      onDragOver={(e) => {
+        if (!readOnly && e.dataTransfer?.types.includes('Files')) {
+          e.preventDefault();
+        }
+      }}
+      onDrop={(e) => {
+        if (readOnly) return;
+        const file = e.dataTransfer?.files?.[0];
+        if (!file || !file.type.startsWith('image/')) return;
+        e.preventDefault();
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = reader.result as string;
+          const img = new window.Image();
+          img.onload = () => {
+            const maxDim = 480;
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const now = new Date().toISOString();
+            const obj: ImageCanvasObject = {
+              id: uuidv4(),
+              type: 'image',
+              pageId: currentPageId || '',
+              createdById: user?.id || 'local',
+              createdAt: now,
+              updatedAt: now,
+              x: (e.clientX - transform.panX) / transform.zoom,
+              y: (e.clientY - transform.panY) / transform.zoom,
+              width: Math.round(img.width * scale),
+              height: Math.round(img.height * scale),
+              naturalWidth: img.width,
+              naturalHeight: img.height,
+              rotation: 0,
+              opacity: 1,
+              locked: false,
+              visible: true,
+              zIndex: Object.keys(objects).length,
+              src: dataUrl,
+              alt: file.name,
+            };
+            addObject(obj);
+          };
+          img.src = dataUrl;
+        };
+        reader.readAsDataURL(file);
+      }}
     >
       <Stage
         ref={stageRef}
@@ -782,7 +893,7 @@ export function WhiteboardCanvas({
           {liveStrokePath && (
             <Path
               data={liveStrokePath}
-              fill={color}
+              fill={activeDrawColor}
               opacity={tool === TeachingTool.Highlighter ? 0.4 : opacity}
               listening={false}
             />

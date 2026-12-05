@@ -1,8 +1,9 @@
 import { useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { Upload } from 'lucide-react';
+import { Upload, ClipboardPaste } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { showError, showSuccess } from '@/components/ui/Toast';
 import { useWhiteboardStore, useAuthStore } from '@/store';
 import type { ImageCanvasObject } from '@/types';
 
@@ -54,12 +55,35 @@ export function ImageInserter({ open, onOpenChange }: ImageInserterProps) {
     reader.readAsDataURL(file);
   };
 
+  const handlePasteFromClipboard = async () => {
+    try {
+      if (!navigator.clipboard?.read) {
+        showError('Use Ctrl+V / Cmd+V directly on the canvas to paste an image.');
+        return;
+      }
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imageType = item.types.find((t) => t.startsWith('image/'));
+        if (imageType) {
+          const blob = await item.getType(imageType);
+          const file = new File([blob], 'pasted-image.png', { type: imageType });
+          handleFile(file);
+          showSuccess('Image pasted from clipboard');
+          return;
+        }
+      }
+      showError('No image found in clipboard.');
+    } catch {
+      showError('Clipboard permission denied. Press Ctrl+V / Cmd+V on the canvas instead.');
+    }
+  };
+
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
       title="Insert Image"
-      description="Upload PNG, JPEG, SVG, or GIF diagrams onto the whiteboard."
+      description="Upload or paste PNG, JPEG, SVG, or GIF diagrams onto the whiteboard."
     >
       <div
         onClick={() => inputRef.current?.click()}
@@ -67,7 +91,7 @@ export function ImageInserter({ open, onOpenChange }: ImageInserterProps) {
       >
         <Upload className="h-8 w-8 text-primary" />
         <p className="mt-2 text-sm font-medium text-slate-800">Click to select an image</p>
-        <p className="mt-1 text-xs text-slate-500">PNG, JPG, SVG, GIF up to 20MB</p>
+        <p className="mt-1 text-xs text-slate-500">PNG, JPG, SVG, GIF up to 20MB · or press Ctrl+V on canvas</p>
         <input
           ref={inputRef}
           type="file"
@@ -79,7 +103,10 @@ export function ImageInserter({ open, onOpenChange }: ImageInserterProps) {
           }}
         />
       </div>
-      <div className="mt-4 flex justify-end">
+      <div className="mt-4 flex justify-between gap-2">
+        <Button variant="secondary" onClick={handlePasteFromClipboard} leftIcon={<ClipboardPaste className="h-4 w-4" />}>
+          Paste from Clipboard
+        </Button>
         <Button variant="secondary" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>

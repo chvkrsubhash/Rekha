@@ -142,6 +142,10 @@ interface WhiteboardState {
   tool: TeachingTool;
   drawingMode: DrawingMode;
   color: HexColor;
+  penColor: HexColor;
+  highlighterColor: HexColor;
+  eraserMode: 'object' | 'partial';
+  eraserSize: number;
   fillColor: HexColor | null;
   strokeWidth: number;
   opacity: number;
@@ -176,6 +180,10 @@ interface WhiteboardActions {
   setTool: (tool: TeachingTool) => void;
   setDrawingMode: (mode: DrawingMode) => void;
   setColor: (color: HexColor) => void;
+  setPenColor: (color: HexColor) => void;
+  setHighlighterColor: (color: HexColor) => void;
+  setEraserMode: (mode: 'object' | 'partial') => void;
+  setEraserSize: (size: number) => void;
   setFillColor: (color: HexColor | null) => void;
   setStrokeWidth: (width: number) => void;
   setOpacity: (opacity: number) => void;
@@ -219,6 +227,10 @@ export const useWhiteboardStore = create<WhiteboardState & WhiteboardActions>()(
     tool: ToolEnum.Pen,
     drawingMode: 'freehand' as DrawingMode,
     color: '#000000',
+    penColor: '#000000',
+    highlighterColor: '#EAB308',
+    eraserMode: 'object' as const,
+    eraserSize: 16,
     fillColor: null,
     strokeWidth: 3,
     opacity: 1,
@@ -356,13 +368,47 @@ export const useWhiteboardStore = create<WhiteboardState & WhiteboardActions>()(
       set((state) => {
         state.tool = tool;
         state.selectedIds = [];
+        if (tool === ToolEnum.Pen) {
+          state.color = state.penColor;
+        } else if (tool === ToolEnum.Highlighter) {
+          state.color = state.highlighterColor;
+        }
       }),
 
     setDrawingMode: (mode) =>
       set((state) => { state.drawingMode = mode; }),
 
     setColor: (color) =>
-      set((state) => { state.color = color; }),
+      set((state) => {
+        state.color = color;
+        if (state.tool === ToolEnum.Pen) {
+          state.penColor = color;
+        } else if (state.tool === ToolEnum.Highlighter) {
+          state.highlighterColor = color;
+        }
+      }),
+
+    setPenColor: (color) =>
+      set((state) => {
+        state.penColor = color;
+        if (state.tool === ToolEnum.Pen) {
+          state.color = color;
+        }
+      }),
+
+    setHighlighterColor: (color) =>
+      set((state) => {
+        state.highlighterColor = color;
+        if (state.tool === ToolEnum.Highlighter) {
+          state.color = color;
+        }
+      }),
+
+    setEraserMode: (mode) =>
+      set((state) => { state.eraserMode = mode; }),
+
+    setEraserSize: (size) =>
+      set((state) => { state.eraserSize = size; }),
 
     setFillColor: (color) =>
       set((state) => { state.fillColor = color; }),
@@ -707,7 +753,7 @@ export const useUIStore = create<UIState & UIActions>()(
       // State
       sidebarOpen: true,
       sidebarTab: 'pages',
-      toolbarPosition: 'left',
+      toolbarPosition: 'bottom',
       toolbarExpanded: true,
       presentationMode: false,
       fullscreen: false,
@@ -794,7 +840,7 @@ export const useUIStore = create<UIState & UIActions>()(
         set((state) => { state.miniMapVisible = visible; }),
     })),
     {
-      name: 'rekha-ui',
+      name: 'rekha-ui-v2',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         toolbarPosition: state.toolbarPosition,

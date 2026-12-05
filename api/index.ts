@@ -781,6 +781,182 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ content: data.choices?.[0]?.message?.content || '', provider: 'openrouter' });
     }
 
+    // ─── Live Sessions (/api/v1/sessions/:sessionId/*) ──────────────────────
+    if (segments[0] === 'sessions' && segments[1]) {
+      const sessionId = segments[1];
+      const sub = segments[2];
+      const attendanceCol = await getCollection('session_attendance');
+      const chatCol = await getCollection('session_chat');
+      const signalCol = await getCollection('session_signals');
+      const canvasCol = await getCollection('session_canvas');
+      const sessionsCol = await getCollection('classroom_sessions');
+
+      if (sub === 'presence' && method === 'POST') {
+        const now = new Date();
+        const action = String(body.action || 'heartbeat');
+        const status = action === 'leave' ? 'left' : 'watching';
+        const setFields: Record<string, unknown> = {
+          user_name: currentUser.full_name || currentUser.email || 'Participant',
+          role: currentUser.role || 'student',
+          status,
+          last_seen_at: now,
+        };
+        if (typeof body.hand_raised === 'boolean') setFields.hand_raised = body.hand_raised;
+        if (typeof body.mic_enabled === 'boolean') setFields.mic_enabled = body.mic_enabled;
+        if (typeof body.is_speaking === 'boolean') setFields.is_speaking = body.is_speaking;
+
+        await attendanceCol.updateOne(
+          { session_id: sessionId, user_id: String(currentUser._id) },
+          {
+            $set: setFields,
+            $setOnInsert: {
+              session_id: sessionId,
+              user_id: String(currentUser._id),
+              joined_at: now,
+            },
+          },
+          { upsert: true }
+        );
+        return res.status(200).json({ ok: true });
+      }
+
+      if (sub === 'canvas' && method === 'POST') {
+        await canvasCol.updateOne(
+          { session_id: sessionId },
+          {
+            $set: {
+              session_id: sessionId,
+              page_id: body.page_id ?? null,
+              objects: Array.isArray(body.objects) ? body.objects : [],
+              updated_at: new Date(),
+            },
+          },
+          { upsert: true }
+        );
+        return res.status(200).json({ ok: true });
+      }
+
+      if (sub === 'chat' && method === 'POST') {
+        const text = String(body.message || '').trim();
+        if (!text) return sendError(res, 400, 'Message cannot be empty.');
+        const doc = {
+          session_id: sessionId,
+          user_id: String(currentUser._id),
+          user_name: currentUser.full_name || currentUser.email || 'User',
+          role: currentUser.role || 'student',
+          message: text.slice(0, 1000),
+          created_at: new Date(),
+        };
+        const r = await chatCol.insertOne(doc);
+        return res.status(201).json(serializeDoc({ ...doc, _id: r.insertedId }));
+      }
+
+      if (sub === 'signal' && method === 'POST') {
+        const doc = {
+          session_id: sessionId,
+          from_user_id: String(currentUser._id),
+          from_user_name: currentUser.full_name || currentUser.email || 'User',
+          to_user_id: String(body.to_user_id || 'teacher'),
+          kind: String(body.kind || ''),
+          payload: body.payload ?? null,
+          created_at: new Date(),
+        };
+        await signalCol.insertOne(doc);
+        return res.status(201).json({ ok: true });
+      }
+
+      if (sub === 'end' && method === 'POST') {
+        if (isValidObjectId(sessionId)) {
+          await sessionsCol.updateOne(
+            { _id: new ObjectId(sessionId) },
+            { $set: { status: 'ended', ended_at: new Date() } }
+          );
+        }
+        await canvasCol.updateOne(
+          { session_id: sessionId },
+          { $set: { ended: true, updated_at: new Date() } },
+          { upsert: true }
+        );
+        return res.status(200).json({ ok: true });
+      }
+
+      if (sub === 'state' && method === 'GET') {
+        const now = Date.now();
+        const activeCutoff = new Date(now - 20_000);
+        const allAttendance = await attendanceCol
+          .find({ session_id: sessionId })
+          .sort({ joined_at: 1 })
+          .toArray();
+
+        const attendance = allAttendance.map((a) => {
+          const lastSeen = a.last_seen_at ? new Date(a.last_seen_at).getTime() : 0;
+          const isWatching = a.status === 'watching' && lastSeen >= activeCutoff.getTime();
+          return {
+            user_id: a.user_id,
+            user_name: a.user_name,
+            role: a.role,
+            status: isWatching ? 'watching' : 'left',
+            is_watching: isWatching,
+            hand_raised: Boolean(a.hand_raised),
+            mic_enabled: Boolean(a.mic_enabled),
+            is_speaking: Boolean(a.is_speaking),
+            joined_at: a.joined_at,
+            last_seen_at: a.last_seen_at,
+          };
+        });
+
+        const watchingStudents = attendance.filter((a) => a.is_watching && a.role === 'student');
+        const watchingCount = attendance.filter((a) => a.is_watching).length;
+
+        const sinceChat = req.query.since_chat ? new Date(String(req.query.since_chat)) : null;
+        const chatQuery: Record<string, unknown> = { session_id: sessionId };
+        if (sinceChat && !Number.isNaN(sinceChat.getTime())) {
+          chatQuery.created_at = { $gt: sinceChat };
+        }
+        const chatDocs = await chatCol
+          .find(chatQuery)
+          .sort({ created_at: 1 })
+          .limit(100)
+          .toArray();
+
+        const sinceSignal = req.query.since_signal ? new Date(String(req.query.since_signal)) : null;
+        const targetIds = [String(currentUser._id)];
+        if (currentUser.role !== 'student') targetIds.push('teacher');
+        const signalQuery: Record<string, unknown> = {
+          session_id: sessionId,
+          to_user_id: { $in: targetIds },
+        };
+        if (sinceSignal && !Number.isNaN(sinceSignal.getTime())) {
+          signalQuery.created_at = { $gt: sinceSignal };
+        }
+        const signalDocs = await signalCol
+          .find(signalQuery)
+          .sort({ created_at: 1 })
+          .limit(100)
+          .toArray();
+
+        const canvasDoc = await canvasCol.findOne({ session_id: sessionId });
+        let sessionStatus = canvasDoc?.ended ? 'ended' : 'active';
+        if (isValidObjectId(sessionId)) {
+          const sess = await sessionsCol.findOne({ _id: new ObjectId(sessionId) });
+          if (sess?.status === 'ended') sessionStatus = 'ended';
+        }
+
+        return res.status(200).json({
+          watching_count: watchingCount,
+          watching_students_count: watchingStudents.length,
+          attendance,
+          chat: chatDocs.map(serializeDoc),
+          signals: signalDocs.map(serializeDoc),
+          canvas: canvasDoc
+            ? { page_id: canvasDoc.page_id, objects: canvasDoc.objects || [] }
+            : null,
+          session_status: sessionStatus,
+          server_time: new Date().toISOString(),
+        });
+      }
+    }
+
     return sendError(res, 404, 'API endpoint not found.');
   } catch (err) {
     console.error('[Rekha Vercel API Error]', err);

@@ -4,9 +4,23 @@ import type Konva from 'konva';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { showError, showSuccess } from '@/components/ui/Toast';
+import { useWhiteboardStore } from '@/store';
 
 interface RecordingControlsProps {
   stageRef: React.MutableRefObject<Konva.Stage | null>;
+}
+
+function getBackgroundFillColor(type: string, customColor?: string): string {
+  switch (type) {
+    case 'blackboard':
+      return '#202020';
+    case 'chalkboard':
+      return '#173F35';
+    case 'custom':
+      return customColor || '#ffffff';
+    default:
+      return '#ffffff';
+  }
 }
 
 export function RecordingControls({ stageRef }: RecordingControlsProps) {
@@ -18,6 +32,8 @@ export function RecordingControls({ stageRef }: RecordingControlsProps) {
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const rafRef = useRef<number | null>(null);
+  const audioStreamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
     if (!recording || paused) return;
@@ -25,48 +41,105 @@ export function RecordingControls({ stageRef }: RecordingControlsProps) {
     return () => clearInterval(id);
   }, [recording, paused]);
 
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      audioStreamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
   const startRecording = async () => {
     setConsentOpen(false);
     const stage = stageRef.current;
-    const canvas = stage?.getContent().querySelector('canvas');
-    if (!canvas || typeof canvas.captureStream !== 'function') {
+    const stageContent = stage?.getContent();
+    const konvaCanvases = stageContent ? Array.from(stageContent.querySelectorAll('canvas')) : [];
+    const primaryCanvas = konvaCanvases[0];
+    if (!stage || !primaryCanvas || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
       showError('Canvas recording is not supported in this browser.');
       return;
     }
 
     try {
-      const videoStream = canvas.captureStream(30);
+      // Create an offscreen composite canvas so background + Konva layers are always painted
+      const composite = document.createElement('canvas');
+      composite.width = primaryCanvas.width || stage.width() || 1280;
+      composite.height = primaryCanvas.height || stage.height() || 720;
+      const ctx = composite.getContext('2d');
+      if (!ctx) {
+        showError('Unable to initialize recording canvas.');
+        return;
+      }
+
+      const drawFrame = () => {
+        const bg = useWhiteboardStore.getState().background;
+        ctx.fillStyle = getBackgroundFillColor(bg.type, bg.color);
+        ctx.fillRect(0, 0, composite.width, composite.height);
+
+        const layers = stage.getContent().querySelectorAll('canvas');
+        layers.forEach((layerCanvas) => {
+          if (layerCanvas.width > 0 && layerCanvas.height > 0) {
+            ctx.drawImage(layerCanvas, 0, 0, composite.width, composite.height);
+          }
+        });
+        rafRef.current = requestAnimationFrame(drawFrame);
+      };
+      drawFrame();
+
+      const videoStream = composite.captureStream(30);
       let combinedStream = videoStream;
 
       try {
         const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioStreamRef.current = audioStream;
         combinedStream = new MediaStream([
           ...videoStream.getVideoTracks(),
           ...audioStream.getAudioTracks(),
         ]);
       } catch {
+        audioStreamRef.current = null;
         // Continue with canvas video only if mic denied
       }
 
+      const preferredTypes = [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm',
+      ];
+      const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+
       chunksRef.current = [];
-      const recorder = new MediaRecorder(combinedStream, { mimeType: 'video/webm' });
+      const recorder = mimeType
+        ? new MediaRecorder(combinedStream, { mimeType })
+        : new MediaRecorder(combinedStream);
+
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
       recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: 'video/webm' });
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        audioStreamRef.current?.getTracks().forEach((t) => t.stop());
+        audioStreamRef.current = null;
+
+        const blob = new Blob(chunksRef.current, { type: mimeType || 'video/webm' });
         const url = URL.createObjectURL(blob);
         setDownloadUrl(url);
         showSuccess('Lesson recording ready to download.');
       };
 
-      recorder.start(1000);
+      recorder.start(500);
       recorderRef.current = recorder;
       setDuration(0);
       setRecording(true);
       setPaused(false);
       setDownloadUrl(null);
     } catch {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
       showError('Unable to start recording.');
     }
   };

@@ -136,6 +136,25 @@ export const classroomsAPI = {
     apiClient.put(`/classrooms/${classroomId}/sessions/${sessionId}`, data).then((r) => r.data),
 };
 
+export const sessionsAPI = {
+  presence: (
+    sessionId: string,
+    data: { action: 'join' | 'heartbeat' | 'leave'; hand_raised?: boolean; mic_enabled?: boolean; is_speaking?: boolean }
+  ) => apiClient.post(`/sessions/${sessionId}/presence`, data).then((r) => r.data),
+  syncCanvas: (sessionId: string, data: { page_id: string | null; objects: unknown[] }) =>
+    apiClient.post(`/sessions/${sessionId}/canvas`, data).then((r) => r.data),
+  sendChat: (sessionId: string, message: string) =>
+    apiClient.post(`/sessions/${sessionId}/chat`, { message }).then((r) => r.data),
+  sendSignal: (
+    sessionId: string,
+    data: { to_user_id: string; kind: 'offer' | 'answer' | 'ice' | 'mute_request'; payload: unknown }
+  ) => apiClient.post(`/sessions/${sessionId}/signal`, data).then((r) => r.data),
+  endSession: (sessionId: string) =>
+    apiClient.post(`/sessions/${sessionId}/end`).then((r) => r.data),
+  getState: (sessionId: string, params?: { since_chat?: string; since_signal?: string }) =>
+    apiClient.get(`/sessions/${sessionId}/state`, { params }).then((r) => r.data),
+};
+
 export const lessonsAPI = {
   list: (params?: { subject?: string; classroom_id?: string }) =>
     apiClient.get('/lessons/', { params }).then((r) => r.data),

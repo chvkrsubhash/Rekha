@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type Konva from 'konva';
 import { v4 as uuidv4 } from 'uuid';
-import { useWhiteboardStore, useUIStore } from '@/store';
-import { TeachingTool, type WhiteboardPage, type CanvasObject } from '@/types';
+import { useWhiteboardStore, useUIStore, useAuthStore } from '@/store';
+import { TeachingTool, type WhiteboardPage, type CanvasObject, type ImageCanvasObject } from '@/types';
 import { whiteboardsAPI } from '@/lib/api';
 import { useAutosave } from '@/hooks/useAutosave';
 import { loadWhiteboard } from '@/lib/indexedDB';
@@ -41,14 +41,18 @@ export function WhiteboardEditor() {
   const {
     initLesson,
     pages,
+    currentPageId,
     objects,
     isDirty,
     undo,
     redo,
+    addObject,
     deleteSelected,
     clearSelection,
     setTool,
   } = useWhiteboardStore();
+
+  const user = useAuthStore((s) => s.user);
 
   const { presentationMode } = useUIStore();
 
@@ -150,6 +154,64 @@ export function WhiteboardEditor() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [undo, redo, deleteSelected, clearSelection, setTool]);
+
+  // Paste image from clipboard (Ctrl+V / Cmd+V)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (!file) continue;
+          e.preventDefault();
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = reader.result as string;
+            const img = new window.Image();
+            img.onload = () => {
+              const maxDim = 480;
+              const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+              const now = new Date().toISOString();
+              const obj: ImageCanvasObject = {
+                id: uuidv4(),
+                type: 'image',
+                pageId: currentPageId || '',
+                createdById: user?.id || 'local',
+                createdAt: now,
+                updatedAt: now,
+                x: 180,
+                y: 140,
+                width: Math.round(img.width * scale),
+                height: Math.round(img.height * scale),
+                naturalWidth: img.width,
+                naturalHeight: img.height,
+                rotation: 0,
+                opacity: 1,
+                locked: false,
+                visible: true,
+                zIndex: Object.keys(objects).length,
+                src: dataUrl,
+                alt: 'Pasted image',
+              };
+              addObject(obj);
+              showSuccess('Image pasted onto whiteboard');
+            };
+            img.src = dataUrl;
+          };
+          reader.readAsDataURL(file);
+          break;
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [currentPageId, user?.id, objects, addObject]);
 
   const handleTitleChange = (newTitle: string) => {
     setTitle(newTitle);

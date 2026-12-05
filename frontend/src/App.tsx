@@ -4,6 +4,22 @@ import { AuthGuard } from '@/components/auth/AuthGuard';
 import { LoginPage } from '@/components/auth/LoginPage';
 import { RegisterPage } from '@/components/auth/RegisterPage';
 import { JoinClassroom } from '@/components/classroom/JoinClassroom';
+import { HomePage } from '@/components/home/HomePage';
+import { WhatsNewModal } from '@/components/common/WhatsNewModal';
+import { CookieBanner } from '@/components/common/CookieBanner';
+
+const TermsPage = lazy(() =>
+  import('@/components/legal/LegalPages').then((m) => ({ default: m.TermsPage }))
+);
+const PrivacyPage = lazy(() =>
+  import('@/components/legal/LegalPages').then((m) => ({ default: m.PrivacyPage }))
+);
+const CookiesPage = lazy(() =>
+  import('@/components/legal/LegalPages').then((m) => ({ default: m.CookiesPage }))
+);
+const UpdatesPage = lazy(() =>
+  import('@/components/updates/UpdatesPage').then((m) => ({ default: m.UpdatesPage }))
+);
 
 const TeacherDashboard = lazy(() =>
   import('@/components/dashboard/TeacherDashboard').then((m) => ({ default: m.TeacherDashboard }))
@@ -38,11 +54,17 @@ function PageLoader() {
 export function App() {
   return (
     <Suspense fallback={<PageLoader />}>
+      <WhatsNewModal />
+      <CookieBanner />
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/join" element={<JoinClassroom />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/cookies" element={<CookiesPage />} />
+        <Route path="/updates" element={<UpdatesPage />} />
 
         <Route
           path="/dashboard"

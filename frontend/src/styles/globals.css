@@ -104,10 +104,33 @@ body {
 .teaching-toolbar.position-bottom {
   left: 50%;
   top: auto;
-  bottom: 80px;
+  bottom: 14px;
   transform: translateX(-50%);
   flex-direction: row;
-  padding: 4px 6px;
+  align-items: center;
+  padding: 4px 8px;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.teaching-toolbar.position-bottom::-webkit-scrollbar {
+  display: none;
+}
+
+.teaching-toolbar.position-bottom .toolbar-btn {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+}
+
+.teaching-toolbar.position-bottom .toolbar-btn.active::after {
+  left: 50%;
+  top: auto;
+  bottom: 2px;
+  transform: translateX(-50%);
+  width: 60%;
+  height: 3px;
 }
 
 .toolbar-btn {
