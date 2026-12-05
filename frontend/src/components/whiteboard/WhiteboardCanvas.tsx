@@ -147,7 +147,7 @@ export function WhiteboardCanvas({
       if (eraserMode === 'partial') {
         for (let i = pageObjects.length - 1; i >= 0; i--) {
           const obj = pageObjects[i];
-          if (obj.locked) continue;
+          if (obj.locked || obj.type === 'image') continue;
           if (obj.type === 'stroke') {
             const pts = obj.stroke.points;
             const hitAny = pts.some(
@@ -200,7 +200,7 @@ export function WhiteboardCanvas({
       // Whole-stroke / object eraser
       for (let i = pageObjects.length - 1; i >= 0; i--) {
         const obj = pageObjects[i];
-        if (!obj.locked && hitTest(pt, obj, radius)) {
+        if (!obj.locked && obj.type !== 'image' && hitTest(pt, obj, radius)) {
           deleteObject(obj.id);
           pushHistory({
             timestamp: Date.now(),

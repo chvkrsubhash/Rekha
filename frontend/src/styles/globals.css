@@ -94,6 +94,21 @@ body {
   padding: 6px 4px;
   box-shadow: 0 2px 12px rgba(0,0,0,0.12);
   user-select: none;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
+}
+
+.teaching-toolbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.teaching-toolbar::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
 }
 
 .teaching-toolbar.position-right {
@@ -110,12 +125,10 @@ body {
   align-items: center;
   padding: 4px 8px;
   max-width: calc(100vw - 24px);
+  max-height: none;
   overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.teaching-toolbar.position-bottom::-webkit-scrollbar {
-  display: none;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 
 .teaching-toolbar.position-bottom .toolbar-btn {
@@ -135,6 +148,7 @@ body {
 
 .toolbar-btn {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 40px;
