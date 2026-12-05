@@ -28,6 +28,7 @@ interface TopBarProps {
   onOpenBackgrounds: () => void;
   onOpenResources: () => void;
   onExportPNG: () => void;
+  onExportPDF: () => void;
   onExportJSON: () => void;
   recordingSlot?: React.ReactNode;
 }
@@ -40,6 +41,7 @@ export function TopBar({
   onOpenBackgrounds,
   onOpenResources,
   onExportPNG,
+  onExportPDF,
   onExportJSON,
   recordingSlot,
 }: TopBarProps) {
@@ -214,6 +216,7 @@ export function TopBar({
           }
           items={[
             { label: 'Export Page as PNG', onSelect: onExportPNG },
+            { label: 'Export Whiteboard as PDF', onSelect: onExportPDF },
             { label: 'Export Rekha JSON', onSelect: onExportJSON },
             { label: 'sep', separator: true, onSelect: () => {} },
             {

@@ -7,7 +7,7 @@ import { TeachingTool, type WhiteboardPage, type CanvasObject, type ImageCanvasO
 import { whiteboardsAPI } from '@/lib/api';
 import { useAutosave } from '@/hooks/useAutosave';
 import { loadWhiteboard } from '@/lib/indexedDB';
-import { showSuccess } from '@/components/ui/Toast';
+import { showError, showSuccess } from '@/components/ui/Toast';
 import { WhiteboardCanvas } from './WhiteboardCanvas';
 import { TeachingToolbar } from './toolbar/TeachingToolbar';
 import { TopBar } from './toolbar/TopBar';
@@ -42,6 +42,7 @@ export function WhiteboardEditor() {
     initLesson,
     pages,
     currentPageId,
+    setCurrentPage,
     objects,
     isDirty,
     undo,
@@ -231,6 +232,67 @@ export function WhiteboardEditor() {
     showSuccess('Exported current page as PNG');
   };
 
+  const handleExportPDF = async () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    try {
+      const { jsPDF } = await import('jspdf');
+      const w = stage.width() || 1280;
+      const h = stage.height() || 720;
+      const orientation = w >= h ? 'landscape' : 'portrait';
+      const pdf = new jsPDF({ orientation, unit: 'px', format: [w, h] });
+
+      const originalPageId = currentPageId;
+      const pagesToExport = pages.length > 0 ? pages : [{ id: currentPageId || 'page-1', background: useWhiteboardStore.getState().background }];
+
+      const getBgHex = (bgType?: string, customColor?: string) => {
+        if (bgType === 'blackboard') return '#202020';
+        if (bgType === 'chalkboard') return '#173F35';
+        if (bgType === 'custom' && customColor) return customColor;
+        return '#ffffff';
+      };
+
+      for (let i = 0; i < pagesToExport.length; i++) {
+        const p = pagesToExport[i];
+        if (p.id && pages.length > 1) {
+          setCurrentPage(p.id);
+          await new Promise((r) => setTimeout(r, 80));
+        }
+
+        const stageDataUrl = stage.toDataURL({ pixelRatio: 2 });
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new window.Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = stageDataUrl;
+        });
+
+        const comp = document.createElement('canvas');
+        comp.width = w * 2;
+        comp.height = h * 2;
+        const ctx = comp.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = getBgHex(p.background?.type, p.background?.color);
+          ctx.fillRect(0, 0, comp.width, comp.height);
+          ctx.drawImage(img, 0, 0, comp.width, comp.height);
+        }
+
+        if (i > 0) pdf.addPage([w, h], orientation);
+        pdf.addImage(comp.toDataURL('image/png'), 'PNG', 0, 0, w, h);
+      }
+
+      if (originalPageId && pages.length > 1) {
+        setCurrentPage(originalPageId);
+      }
+
+      pdf.save(`${title.replace(/\s+/g, '_')}.pdf`);
+      showSuccess(`Exported ${pagesToExport.length} page${pagesToExport.length > 1 ? 's' : ''} as PDF`);
+    } catch {
+      showError('Failed to export PDF.');
+    }
+  };
+
   const handleExportJSON = () => {
     const payload = JSON.stringify({ title, pages, objects }, null, 2);
     const blob = new Blob([payload], { type: 'application/json' });
@@ -255,6 +317,7 @@ export function WhiteboardEditor() {
         onOpenBackgrounds={() => setBgModalOpen(true)}
         onOpenResources={() => setResourcesOpen(true)}
         onExportPNG={handleExportPNG}
+        onExportPDF={handleExportPDF}
         onExportJSON={handleExportJSON}
         recordingSlot={<RecordingControls stageRef={stageRef} />}
       />
